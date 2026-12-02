@@ -16,6 +16,9 @@
     #frameOverlay { position: absolute; inset: 0; z-index: 1; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
     .slot { position: absolute; z-index: 2; background: #e5e7eb; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: filter .15s; }
     .slot:hover { filter: brightness(0.95); }
+    .slot.editing { cursor: move; touch-action: none; outline: 2px dashed #facc15; outline-offset: -2px; opacity: .92; }
+    .slot .badge { position: absolute; top: 4px; left: 4px; background: #facc15; color: #7f1d1d; font-weight: 700; font-size: 11px; border-radius: 9999px; padding: 1px 7px; pointer-events: none; z-index: 3; }
+    .slot .rz { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; background: #facc15; border-top-left-radius: 10px; cursor: nwse-resize; touch-action: none; z-index: 3; display: flex; align-items: center; justify-content: center; color: #7f1d1d; font-size: 14px; }
     .slot.filled { cursor: grab; touch-action: none; }
     .slot.filled.dragging { cursor: grabbing; }
     .slot .pic { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
@@ -95,7 +98,11 @@
       <div class="w-full mt-4 flex items-center justify-center gap-3 text-white text-sm">
         <span class="font-bold">จำนวนรูป</span><div id="countBtns" class="flex gap-2"></div>
       </div>
-      <p class="text-white/70 text-xs mt-3 text-center">แตะช่องว่างเพื่อใส่รูป · <b>ลากรูปเพื่อเลื่อน</b> · ใช้ ＋/－ ล้อเมาส์ หรือถ่างสองนิ้วเพื่อซูม · 🖼️ เปลี่ยนรูป · ✕ ลบ</p>
+      <div class="w-full mt-3 grid grid-cols-2 gap-3">
+        <button id="editBtn" class="py-2 bg-yellow-400 text-red-800 rounded-2xl text-sm font-bold">✏️ ปรับช่องรูป</button>
+        <button id="slotResetBtn" class="py-2 bg-black/40 text-white rounded-2xl text-sm font-bold">↺ คืนค่าช่องเดิม</button>
+      </div>
+      <p class="text-white/70 text-xs mt-3 text-center">แตะช่องว่างเพื่อใส่รูป · <b>ลากรูปเพื่อเลื่อน</b> · ✏️ ปรับช่องรูป = ย้าย/ย่อขยายช่อง · ใช้ ＋/－ ล้อเมาส์ หรือถ่างสองนิ้วเพื่อซูม · 🖼️ เปลี่ยนรูป · ✕ ลบ</p>
       <div class="w-full mt-4 grid grid-cols-2 gap-3">
         <button id="resetBtn" class="py-3 bg-black/40 text-white rounded-2xl text-sm font-bold uppercase">🔄 ล้างรูป</button>
         <button id="downloadBtn" class="py-3 bg-green-600 text-white rounded-2xl font-bold shadow-lg uppercase disabled:opacity-60">💾 บันทึกรูป</button>
@@ -216,7 +223,14 @@
     const fsrc = f => f.src || f.file;
     const maxOf = f => f.fixed ? f.fixed.length : LAYOUTS[f.layout].max;
     const defOf = f => f.fixed ? f.fixed.length : LAYOUTS[f.layout].def;
-    const layout = () => { const f = frame(), B = LAYOUTS[f.layout]; return { w: B.w, h: B.h, slots: f.fixed ? f.fixed.slice(0, count) : computeSlots(B, count) }; };
+    let editing = false, scale = 1;
+    const OV_KEY = 'kmutt_slot_overrides_v1';
+    let overrides = {};
+    try { overrides = JSON.parse(localStorage.getItem(OV_KEY) || '{}') || {}; } catch (e) {}
+    const saveOverrides = () => { try { localStorage.setItem(OV_KEY, JSON.stringify(overrides)); } catch (e) {} };
+    const ovKey = () => (frame().file || 'custom:' + frame().label) + '|' + count;
+    const baseSlots = () => { const f = frame(), B = LAYOUTS[f.layout]; return f.fixed ? f.fixed.slice(0, count) : computeSlots(B, count); };
+    const layout = () => { const B = LAYOUTS[frame().layout], o = overrides[ovKey()]; return { w: B.w, h: B.h, slots: (o && o.length === count) ? o : baseSlots() }; };
 
     let toastT;
     function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('opacity-0'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('opacity-0'), 3000); }
@@ -249,6 +263,7 @@
 
     function selectFrame(i) {
       if (counting) cancelCountdown();
+      if (editing) { editing = false; $('editBtn').textContent = '✏️ ปรับช่องรูป'; }
       frameIdx = i;
       document.querySelectorAll('.frame-thumb').forEach((t, k) => t.classList.toggle('active', k === i));
       getFrame(fsrc(frame()));
@@ -279,6 +294,7 @@
       const L = layout(), f = frame();
       const avail = Math.min(PREVIEW_MAX_W, $('areaWrap').clientWidth || PREVIEW_MAX_W);
       const s = Math.min(avail / L.w, PREVIEW_MAX_H / L.h);
+      scale = s;
       area.style.width = (L.w * s) + 'px';
       area.style.height = (L.h * s) + 'px';
       overlay.style.backgroundImage = `url('${fsrc(f)}')`;
@@ -288,7 +304,12 @@
         const d = document.createElement('div');
         d.className = 'slot';
         Object.assign(d.style, { left: x * s + 'px', top: y * s + 'px', width: w * s + 'px', height: h * s + 'px', borderRadius: f.rounded ? RADIUS * s + 'px' : '0' });
-        if (photos[i]) {
+        if (editing) {
+          d.classList.add('editing');
+          d.innerHTML = (photos[i] ? `<img class="pic" src="${photos[i].src}" alt="" draggable="false">` : '') + `<span class="badge">${i + 1}</span><div class="rz">⤡</div>`;
+          if (photos[i]) { const r = place(photos[i], w * s, h * s), pc = d.querySelector('.pic'); Object.assign(pc.style, { left: r.x + 'px', top: r.y + 'px', width: r.dw + 'px', height: r.dh + 'px' }); }
+          setupEdit(d, i);
+        } else if (photos[i]) {
           d.classList.add('filled');
           d.innerHTML = `<img class="pic" src="${photos[i].src}" alt="รูปที่ ${i + 1}" draggable="false">
             <button class="del" aria-label="ลบรูปที่ ${i + 1}">✕</button>
@@ -308,6 +329,41 @@
       updateUI();
     }
     window.addEventListener('resize', renderArea);
+
+    /* ================== ปรับตำแหน่ง/ขนาดช่องรูป ================== */
+    const MIN_SLOT = 120;
+    function setupEdit(d, i) {
+      const L = layout();
+      const startEdit = (e, mode) => {
+        e.preventDefault(); e.stopPropagation();
+        d.setPointerCapture(e.pointerId);
+        const sx = e.clientX, sy = e.clientY, [x0, y0, w0, h0] = L.slots[i];
+        const move = ev => {
+          const dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
+          let [x, y, w, h] = [x0, y0, w0, h0];
+          if (mode === 'move') { x = Math.min(L.w - w, Math.max(0, x0 + dx)); y = Math.min(L.h - h, Math.max(0, y0 + dy)); }
+          else { w = Math.min(L.w - x0, Math.max(MIN_SLOT, w0 + dx)); h = Math.min(L.h - y0, Math.max(MIN_SLOT, h0 + dy)); }
+          const cur = (overrides[ovKey()] && overrides[ovKey()].length === count) ? overrides[ovKey()] : L.slots.map(r => r.slice());
+          cur[i] = [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
+          overrides[ovKey()] = cur;
+          Object.assign(d.style, { left: cur[i][0] * scale + 'px', top: cur[i][1] * scale + 'px', width: cur[i][2] * scale + 'px', height: cur[i][3] * scale + 'px' });
+        };
+        const up = () => { d.removeEventListener('pointermove', move); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); saveOverrides(); renderArea(); };
+        d.addEventListener('pointermove', move); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+      };
+      d.addEventListener('pointerdown', e => startEdit(e, e.target.classList.contains('rz') ? 'resize' : 'move'));
+    }
+    function setEditing(on) {
+      editing = on;
+      $('editBtn').textContent = on ? '✔ เสร็จสิ้น' : '✏️ ปรับช่องรูป';
+      if (on) toast('ลากช่องเพื่อย้าย · ลากมุมสีเหลืองเพื่อย่อขยาย');
+      renderArea();
+    }
+    $('editBtn').onclick = () => { if (counting) cancelCountdown(); setEditing(!editing); };
+    $('slotResetBtn').onclick = () => {
+      if (!overrides[ovKey()]) return toast('ช่องยังเป็นค่าเดิมอยู่แล้ว');
+      delete overrides[ovKey()]; saveOverrides(); renderArea(); toast('คืนค่าช่องรูปเป็นค่าเดิมแล้ว');
+    };
 
     /* ================== ลากเลื่อน / ซูมรูปในช่อง ================== */
     function setupPan(d, i, sw, sh) {
@@ -423,6 +479,7 @@
 
     $('captureBtn').onclick = () => {
       if (counting) return cancelCountdown();
+      if (editing) return toast('กด “✔ เสร็จสิ้น” ที่โหมดปรับช่องรูปก่อนครับ');
       if (!photos.includes(null)) return toast('ครบแล้วครับ กด ✕ ที่รูปเพื่อถ่ายใหม่ หรือกด “ล้างรูป”');
       if (!stream || !video.videoWidth) return toast('กล้องยังไม่พร้อม รอสักครู่ หรือใช้ “เลือกรูปจากเครื่อง”');
       runCountdown();
