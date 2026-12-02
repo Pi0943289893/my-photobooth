@@ -3,203 +3,467 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>KMUTT Photobooth PRO - Final Complete</title>
+  <title>KMUTT Photobooth PRO</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;700&display=swap" rel="stylesheet">
   <style>
     * { font-family: 'Noto Sans Thai', sans-serif; touch-action: manipulation; }
-    .gradient-bg { background: #b91c1c; } 
-    #captureArea { width: 220px; height: 600px; position: relative; background: #fff; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
-    #captureArea.landscape { width: 350px; height: 233px; }
-    #captureArea.portrait-4x6 { width: 233px; height: 350px; }
-    #frameOverlay { position: absolute; inset: 0; z-index: 10; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; transition: all 0.3s ease; }
-    .photo-item { position: absolute; z-index: 100; background: #eee; border: 4px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.3); overflow: hidden; display: flex; align-items: center; justify-content: center; transition: border-radius 0.3s ease; }
-    .rounded-slot .photo-item { border-radius: 30px; } 
-    .square-slot .photo-item { border-radius: 0px; }   
+    body { background: #b91c1c; }
+    .glass-card { background: rgba(255,255,255,0.15); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); }
 
-    /* พิกัด 3 รูปมาตรฐาน */
-    .photo-1 { left: 15px; width: 190px; height: 140px; top: 112px; }
-    .photo-2 { left: 15px; width: 190px; height: 140px; top: 268px; }
-    .photo-3 { left: 15px; width: 190px; height: 140px; top: 424px; }
-    
-    /* พิกัด 2 รูป (Strip-2) */
-    .strip-2 .photo-1 { left: 15px; width: 190px; height: 140px; top: 215px; }
-    .strip-2 .photo-2 { left: 15px; width: 190px; height: 140px; top: 375px; }
-    .strip-2 .photo-3 { display: none; }
+    /* พื้นที่พรีวิว: ขนาดและตำแหน่งช่องรูปคำนวณด้วย JS จากพิกัดไฟล์จริง จึงตรงกับไฟล์ที่เซฟเสมอ */
+    #captureArea { position: relative; background: #fff; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.6); transition: width .3s ease, height .3s ease; }
+    #frameOverlay { position: absolute; inset: 0; z-index: 1; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
+    .slot { position: absolute; z-index: 2; background: #e5e7eb; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: filter .15s; }
+    .slot:hover { filter: brightness(0.95); }
+    .slot.filled { cursor: grab; touch-action: none; }
+    .slot.filled.dragging { cursor: grabbing; }
+    .slot .pic { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+    .slot .hint { color: #6b7280; font-size: 11px; line-height: 1.3; text-align: center; padding: 4px; }
+    .slot .tools { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+    .slot .tb, .slot .del { width: 26px; height: 26px; border-radius: 9999px; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 26px; text-align: center; touch-action: manipulation; }
+    .slot .del { position: absolute; top: 4px; right: 4px; }
 
-    /* 4x6 มาตรฐาน 4 รูป */
-    .landscape .photo-1 { left: 20px; width: 145px; height: 90px; top: 20px; }
-    .landscape .photo-2 { left: 185px; width: 145px; height: 90px; top: 20px; }
-    .landscape .photo-3 { left: 20px; width: 145px; height: 90px; top: 120px; }
-    .landscape .photo-4 { left: 185px; width: 145px; height: 90px; top: 120px; display: flex; }
-    
-    /* แก้ไข: 4x6 Note H (แนวนอน) วางซ้าย เว้นขวาไว้เขียนอวยพร */
-    .wish-note-land .photo-1 { left: 15px; width: 185px; height: 193px; top: 20px; }
-    .wish-note-land .photo-2, .wish-note-land .photo-3, .wish-note-land .photo-4 { display: none; }
-    
-    /* แก้ไข: 4x6 Note V (แนวตั้ง) วางบน เว้นล่างไว้เขียนอวยพร */
-    .portrait-4x6 .photo-1 { left: 15px; width: 203px; height: 155px; top: 20px; }
-    .portrait-4x6 .photo-2, .portrait-4x6 .photo-3, .portrait-4x6 .photo-4 { display: none; }
-    
-    .photo-4 { display: none; } 
-    .glass-card { background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.2); }
-    .mirror { transform: scaleX(-1); }
     #camera { border-radius: 1rem; width: 100%; background: #000; height: 300px; object-fit: cover; }
-    .frame-thumb { width: 65px; border: 3px solid transparent; cursor: pointer; transition: 0.2s; border-radius: 8px; background: #fff; }
-    .frame-thumb.active { border-color: #fff; transform: scale(1.05); }
+    .mirror { transform: scaleX(-1); }
+
+    .frame-thumb { border: 3px solid transparent; border-radius: 8px; background: #fff; object-fit: contain; transition: transform .2s, border-color .2s; }
+    .frame-thumb.active { border-color: #facc15; transform: scale(1.06); }
+
+    #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 200; transition: opacity .45s ease-out; }
+    #flash.on { opacity: 1; transition: none; }
   </style>
 </head>
-<body class="h-full gradient-bg p-4 flex flex-col items-center">
-  <div id="flashOverlay" class="fixed inset-0 z-[200] pointer-events-none"></div>
-  <header class="text-center mb-6 text-white"><h1 class="text-3xl font-bold italic drop-shadow-lg uppercase">KMUTT Photobooth PRO</h1></header>
+<body class="min-h-full p-4 flex flex-col items-center">
+  <div id="flash"></div>
+
+  <header class="text-center mb-6 text-white">
+    <h1 class="text-3xl font-bold italic drop-shadow-lg uppercase">KMUTT Photobooth PRO</h1>
+  </header>
 
   <div class="max-w-6xl w-full grid lg:grid-cols-3 gap-6 items-start">
-    <div class="glass-card rounded-3xl p-6 text-center lg:col-span-1">
+
+    <!-- 1) เลือกกรอบ -->
+    <div class="glass-card rounded-3xl p-6 text-center">
       <h2 class="text-white font-bold mb-4 uppercase">🎨 เลือกรูปแบบและขนาด</h2>
-      <div class="flex lg:flex-col flex-row justify-start gap-6 overflow-x-auto p-2">
-        <div class="flex flex-col items-center gap-2"><img src="frame_v_2_round.png" class="frame-thumb h-[140px]" onclick="changeFrame('frame_v_2_round.png', '2x6', 'strip-2', 'rounded', this)"><span class="text-white text-[10px] font-bold">2x6" (2รูป-มน)</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_v_2.png" class="frame-thumb h-[140px]" onclick="changeFrame('frame_v_2.png', '2x6', 'strip-2', 'square', this)"><span class="text-white text-[10px] font-bold">2x6" (2รูป)</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="myframe.png" class="frame-thumb active h-[140px]" onclick="changeFrame('myframe.png', '2x6', 'strip', 'square', this)"><span class="text-white text-[10px] font-bold">2x6" Classic</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame1.png" class="frame-thumb h-[140px]" onclick="changeFrame('frame1.png', '2x6', 'strip', 'square', this)"><span class="text-white text-[10px] font-bold">2x6" New</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_pink.png" class="frame-thumb h-[140px]" onclick="changeFrame('frame_pink.png', '2x6', 'strip', 'rounded', this)"><span class="text-white text-[10px] font-bold">2x6" Rounded</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_4x6.png" class="frame-thumb h-[60px] w-[90px] mt-10" onclick="changeFrame('frame_4x6.png', '4x6', 'grid', 'square', this)"><span class="text-white text-[10px] font-bold">4x6" Jumbo</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_4x6_round.png" class="frame-thumb h-[60px] w-[90px] mt-10" onclick="changeFrame('frame_4x6_round.png', '4x6', 'grid', 'rounded', this)"><span class="text-white text-[10px] font-bold">4x6" Rounded</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_4x6_note.png" class="frame-thumb h-[60px] w-[90px] mt-10" onclick="changeFrame('frame_4x6_note.png', '4x6', 'wish-note-land', 'square', this)"><span class="text-white text-[10px] font-bold">4x6" Note (H)</span></div>
-        <div class="flex flex-col items-center gap-2"><img src="frame_4x6_v.png" class="frame-thumb h-[90px] w-[60px] mt-4" onclick="changeFrame('frame_4x6_v.png', '4x6', 'portrait', 'square', this)"><span class="text-white text-[10px] font-bold">4x6" Note (V)</span></div>
-      </div>
+      <div id="frameList" class="flex flex-row items-end gap-4 overflow-x-auto p-2 lg:flex-wrap lg:justify-center lg:overflow-visible"></div>
+      <p class="text-white/70 text-xs mt-3">เปลี่ยนกรอบได้ตลอด รูปที่มีอยู่จะย้ายไปกรอบใหม่ให้</p>
     </div>
 
-    <div class="glass-card rounded-3xl p-6 text-center lg:col-span-1">
-      <div class="relative overflow-hidden bg-black rounded-2xl mb-4"><video id="camera" autoplay playsinline muted class="mirror"></video><div id="countdown" class="absolute inset-0 flex items-center justify-center text-white text-9xl font-bold hidden">3</div></div>
+    <!-- 2) กล้อง -->
+    <div class="glass-card rounded-3xl p-6 text-center">
+      <div class="relative overflow-hidden bg-black rounded-2xl mb-4">
+        <video id="camera" autoplay playsinline muted class="mirror"></video>
+        <div id="countdown" class="absolute inset-0 flex items-center justify-center text-white text-9xl font-bold drop-shadow-lg hidden">3</div>
+        <div id="camMsg" class="absolute inset-0 hidden flex-col items-center justify-center text-white/90 text-sm p-6 gap-2">
+          <div class="text-4xl">📷</div>
+          <div>เปิดกล้องไม่ได้ (ต้องเปิดผ่าน https หรือ localhost และอนุญาตกล้อง)</div>
+          <div>ยังใช้ปุ่ม “เลือกรูปจากเครื่อง” ได้ตามปกติ</div>
+          <button id="retryCam" class="mt-2 px-4 py-2 bg-white/20 rounded-xl">ลองเปิดกล้องอีกครั้ง</button>
+        </div>
+      </div>
+
       <div class="grid grid-cols-4 gap-3">
-        <button id="switchBtn" class="col-span-1 py-4 bg-gray-800 text-white rounded-2xl">🔄</button>
-        <button id="captureBtn" class="col-span-3 py-4 bg-white text-red-600 rounded-2xl font-bold text-xl active:scale-95">📸 ถ่ายรูป</button>
+        <button id="switchBtn" class="col-span-1 py-4 bg-gray-800 text-white rounded-2xl text-xl" aria-label="สลับกล้อง">🔄</button>
+        <button id="captureBtn" class="col-span-3 py-4 bg-white text-red-600 rounded-2xl font-bold text-xl active:scale-95 transition">📸 ถ่ายรูป</button>
       </div>
+
+      <button id="uploadBtn" class="w-full mt-3 py-3 bg-white/20 hover:bg-white/30 text-white rounded-2xl font-bold">🖼️ เลือกรูปจากเครื่อง</button>
+      <input id="fileInput" type="file" accept="image/*" multiple class="hidden">
+
+      <div class="flex items-center justify-between mt-4 text-white text-sm gap-3 flex-wrap">
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input id="autoChk" type="checkbox" class="w-4 h-4 accent-yellow-400" checked> ถ่ายต่อเนื่องจนครบ
+        </label>
+        <label class="flex items-center gap-2">
+          นับถอยหลัง
+          <select id="cdSelect" class="bg-white/20 rounded-lg px-2 py-1 text-white">
+            <option class="text-black" value="3" selected>3 วิ</option>
+            <option class="text-black" value="5">5 วิ</option>
+            <option class="text-black" value="10">10 วิ</option>
+          </select>
+        </label>
+      </div>
+      <p id="status" class="text-white/80 text-sm mt-3"></p>
     </div>
 
-    <div class="glass-card rounded-3xl p-6 flex flex-col items-center lg:col-span-1">
-      <div id="captureArea" class="square-slot">
-        <div id="frameOverlay" style="background-image: url('myframe.png');"></div>
-        <div id="photo1" class="photo-item photo-1"></div>
-        <div id="photo2" class="photo-item photo-2"></div>
-        <div id="photo3" class="photo-item photo-3"></div>
-        <div id="photo4" class="photo-item photo-4"></div>
+    <!-- 3) พรีวิว -->
+    <div class="glass-card rounded-3xl p-6 flex flex-col items-center">
+      <div id="areaWrap" class="w-full flex justify-center">
+        <div id="captureArea"><div id="frameOverlay"></div></div>
       </div>
-      <div class="w-full mt-6 grid grid-cols-2 gap-3">
+      <p class="text-white/70 text-xs mt-3 text-center">แตะช่องว่างเพื่อใส่รูป · <b>ลากรูปเพื่อเลื่อน</b> · ใช้ ＋/－ ล้อเมาส์ หรือถ่างสองนิ้วเพื่อซูม · 🖼️ เปลี่ยนรูป · ✕ ลบ</p>
+      <div class="w-full mt-4 grid grid-cols-2 gap-3">
         <button id="resetBtn" class="py-3 bg-black/40 text-white rounded-2xl text-sm font-bold uppercase">🔄 ล้างรูป</button>
-        <button id="downloadBtn" class="py-3 bg-green-600 text-white rounded-2xl font-bold shadow-lg uppercase">💾 บันทึกรูป</button>
+        <button id="downloadBtn" class="py-3 bg-green-600 text-white rounded-2xl font-bold shadow-lg uppercase disabled:opacity-60">💾 บันทึกรูป</button>
       </div>
     </div>
   </div>
 
-  <canvas id="canvas" class="hidden"></canvas>
+  <!-- หน้าต่างผลลัพธ์ -->
+  <div id="resultModal" class="fixed inset-0 z-[300] bg-black/80 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-4 max-w-md w-full flex flex-col items-center gap-3">
+      <img id="resultImg" class="max-h-[60vh] max-w-full rounded-lg shadow" alt="รูปที่ได้">
+      <p class="text-xs text-gray-500 text-center">บนมือถือ กดค้างที่รูปเพื่อบันทึกลงเครื่องได้เช่นกัน</p>
+      <div class="grid grid-cols-3 gap-2 w-full">
+        <button id="saveFileBtn" class="py-3 bg-green-600 text-white rounded-xl font-bold">💾 ดาวน์โหลด</button>
+        <button id="shareBtn" class="py-3 bg-blue-600 text-white rounded-xl font-bold">📤 แชร์</button>
+        <button id="closeModalBtn" class="py-3 bg-gray-200 text-gray-800 rounded-xl font-bold">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[400] bg-black/85 text-white text-sm px-4 py-3 rounded-xl opacity-0 pointer-events-none transition-opacity max-w-[90vw] text-center"></div>
 
   <script>
-    let photos = []; let currentFacingMode = 'user'; let stream = null;
-    let currentSize = '2x6'; let currentLayout = 'strip'; 
-    let currentFrameUrl = 'myframe.png'; let frameImg = new Image(); frameImg.src = currentFrameUrl;
+    /* ================== ตั้งค่า ================== */
+    // เพิ่ม/ลบกรอบได้ที่นี่ (ไฟล์ PNG ต้องอยู่โฟลเดอร์เดียวกับไฟล์นี้)
+    const FRAMES = [
+      { file: 'frame_v_2_round.png',   label: '2x6" (2รูป-มน)', layout: 'strip2', rounded: true  },
+      { file: 'frame_v_2.png',         label: '2x6" (2รูป)',    layout: 'strip2', rounded: false },
+      { file: 'myframe.png',           label: '2x6" Classic',   layout: 'strip3', rounded: false },
+      { file: 'frame1.png',            label: '2x6" New',       layout: 'strip3', rounded: false },
+      { file: 'frame_pink.png',        label: '2x6" Rounded',   layout: 'strip3', rounded: true  },
+      { file: 'frame_4x6.png',         label: '4x6" Jumbo',     layout: 'grid4',  rounded: false },
+      { file: 'frame_4x6_round.png',   label: '4x6" Rounded',   layout: 'grid4',  rounded: true  },
+      { file: 'frame_4x6_note.png',    label: '4x6" Note (H)',  layout: 'noteH',  rounded: false },
+      { file: 'frame_4x6_v.png',       label: '4x6" Note (V)',  layout: 'noteV',  rounded: false },
+    ];
+    // พิกัดช่องรูปในไฟล์จริง [x, y, กว้าง, สูง] หน่วยพิกเซล (ที่ 300dpi) — พรีวิวย่อจากค่านี้อัตโนมัติ
+    const LAYOUTS = {
+      strip3: { w: 600,  h: 1800, slots: [[41,336,518,382],[41,804,518,382],[41,1272,518,382]] },
+      strip2: { w: 600,  h: 1800, slots: [[41,645,518,382],[41,1125,518,382]] },
+      grid4:  { w: 1800, h: 1200, slots: [[102,102,744,480],[954,102,744,480],[102,618,744,480],[954,618,744,480]] },
+      noteH:  { w: 1800, h: 1200, slots: [[80,105,950,990]] },
+      noteV:  { w: 1200, h: 1800, slots: [[80,105,1040,795]] },
+    };
+    const RADIUS = 40;            // ความมนของมุมรูป (พิกเซลในไฟล์จริง)
+    const PREVIEW_MAX_W = 320, PREVIEW_MAX_H = 600;
+    const UPLOAD_MAX_SIDE = 2400; // ย่อรูปจากเครื่องไม่ให้ใหญ่เกิน เพื่อไม่ให้มือถือค้าง
 
+    /* ================== state ================== */
+    const $ = id => document.getElementById(id);
+    const video = $('camera'), area = $('captureArea'), overlay = $('frameOverlay');
+    let frameIdx = 2, photos = [null, null, null], target = null;
+    let facing = 'user', stream = null, counting = false, timer = null;
+    let lastBlob = null, lastName = '', lastUrl = null;
+    const frameCache = {};
+
+    const loadImage = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+    const getFrame = file => frameCache[file] || (frameCache[file] = loadImage(file));
+    const frame = () => FRAMES[frameIdx];
+
+    /* รูปแต่ละใบเก็บตำแหน่งเป็นสัดส่วน (zoom, fx, fy) จึงใช้ได้ทั้งพรีวิวและไฟล์จริง
+       fx/fy = 0..1 คือเลื่อนไปซ้ายสุด/ขวาสุด, 0.5 = กึ่งกลาง */
+    const MAX_ZOOM = 4;
+    function makePhoto(src, iw, ih) { const img = new Image(); img.src = src; return { src, img, iw, ih, zoom: 1, fx: 0.5, fy: 0.5 }; }
+    function place(p, w, h) {
+      const s = Math.max(w / p.iw, h / p.ih) * p.zoom;
+      const dw = p.iw * s, dh = p.ih * s;
+      return { x: (w - dw) * p.fx, y: (h - dh) * p.fy, dw, dh };
+    }
+    const clamp01 = v => Math.min(1, Math.max(0, v));
+    const layout = () => LAYOUTS[frame().layout];
+
+    let toastT;
+    function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('opacity-0'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('opacity-0'), 3000); }
+
+    /* ================== กรอบ ================== */
+    FRAMES.forEach((f, i) => {
+      const L = LAYOUTS[f.layout];
+      const size = L.w > L.h ? 'w-[90px] h-[60px]' : (L.h / L.w > 2 ? 'w-[47px] h-[140px]' : 'w-[60px] h-[90px]');
+      const b = document.createElement('button');
+      b.className = 'flex flex-col items-center gap-2 shrink-0';
+      b.innerHTML = `<img src="${f.file}" alt="" class="frame-thumb ${size}"><span class="text-white text-[10px] font-bold whitespace-nowrap">${f.label}</span>`;
+      b.onclick = () => selectFrame(i);
+      $('frameList').appendChild(b);
+    });
+
+    function selectFrame(i) {
+      if (counting) cancelCountdown();
+      frameIdx = i;
+      const kept = photos.filter(Boolean);
+      const n = layout().slots.length;
+      photos = Array.from({ length: n }, (_, k) => kept[k] || null);
+      if (kept.length > n) toast(`กรอบนี้ใส่ได้ ${n} รูป รูปที่เกิน ${kept.length - n} รูปถูกเอาออก`);
+      document.querySelectorAll('.frame-thumb').forEach((t, k) => t.classList.toggle('active', k === i));
+      getFrame(frame().file);
+      renderArea();
+    }
+
+    /* ================== พรีวิว ================== */
+    function renderArea() {
+      const L = layout(), f = frame();
+      const avail = Math.min(PREVIEW_MAX_W, $('areaWrap').clientWidth || PREVIEW_MAX_W);
+      const s = Math.min(avail / L.w, PREVIEW_MAX_H / L.h);
+      area.style.width = (L.w * s) + 'px';
+      area.style.height = (L.h * s) + 'px';
+      overlay.style.backgroundImage = `url('${f.file}')`;
+      area.querySelectorAll('.slot').forEach(e => e.remove());
+
+      L.slots.forEach(([x, y, w, h], i) => {
+        const d = document.createElement('div');
+        d.className = 'slot';
+        Object.assign(d.style, { left: x * s + 'px', top: y * s + 'px', width: w * s + 'px', height: h * s + 'px', borderRadius: f.rounded ? RADIUS * s + 'px' : '0' });
+        if (photos[i]) {
+          d.classList.add('filled');
+          d.innerHTML = `<img class="pic" src="${photos[i].src}" alt="รูปที่ ${i + 1}" draggable="false">
+            <button class="del" aria-label="ลบรูปที่ ${i + 1}">✕</button>
+            <div class="tools">
+              <button class="tb" data-a="out" aria-label="ซูมออก">－</button>
+              <button class="tb" data-a="in" aria-label="ซูมเข้า">＋</button>
+              <button class="tb" data-a="fit" aria-label="จัดกึ่งกลาง">⟲</button>
+              <button class="tb" data-a="change" aria-label="เปลี่ยนรูป">🖼️</button>
+            </div>`;
+          setupPan(d, i, w * s, h * s);
+        } else {
+          d.innerHTML = `<span class="hint"><b>${i + 1}</b><br>แตะเพื่อเลือกรูป</span>`;
+          d.onclick = () => { if (!counting) pickFiles(i); };
+        }
+        area.appendChild(d);
+      });
+      updateUI();
+    }
+    window.addEventListener('resize', renderArea);
+
+    /* ================== ลากเลื่อน / ซูมรูปในช่อง ================== */
+    function setupPan(d, i, sw, sh) {
+      const p = photos[i], pic = d.querySelector('.pic');
+      const draw = () => { const r = place(p, sw, sh); Object.assign(pic.style, { left: r.x + 'px', top: r.y + 'px', width: r.dw + 'px', height: r.dh + 'px' }); };
+      const setZoom = z => { p.zoom = Math.min(MAX_ZOOM, Math.max(1, z)); draw(); };
+      draw();
+
+      d.querySelector('.del').onclick = e => { e.stopPropagation(); photos[i] = null; renderArea(); };
+      d.querySelectorAll('.tb').forEach(b => {
+        b.addEventListener('pointerdown', e => e.stopPropagation());
+        b.onclick = e => {
+          e.stopPropagation();
+          const a = b.dataset.a;
+          if (a === 'in') setZoom(p.zoom * 1.2);
+          else if (a === 'out') setZoom(p.zoom / 1.2);
+          else if (a === 'fit') { p.zoom = 1; p.fx = p.fy = 0.5; draw(); }
+          else if (a === 'change' && !counting) pickFiles(i);
+        };
+      });
+      d.querySelector('.del').addEventListener('pointerdown', e => e.stopPropagation());
+
+      // ล้อเมาส์ = ซูม
+      d.addEventListener('wheel', e => { e.preventDefault(); setZoom(p.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+
+      // ลากนิ้ว/เมาส์ = เลื่อน, สองนิ้ว = ซูม
+      const pts = new Map(); let pinch0 = 0, zoom0 = 1;
+      const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      d.addEventListener('pointerdown', e => {
+        d.setPointerCapture(e.pointerId);
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        d.classList.add('dragging');
+        if (pts.size === 2) { pinch0 = dist(); zoom0 = p.zoom; }
+      });
+      d.addEventListener('pointermove', e => {
+        const prev = pts.get(e.pointerId); if (!prev) return;
+        const cur = { x: e.clientX, y: e.clientY };
+        pts.set(e.pointerId, cur);
+        if (pts.size >= 2) { if (pinch0) setZoom(zoom0 * dist() / pinch0); return; }
+        const r = place(p, sw, sh);
+        if (r.dw > sw) p.fx = clamp01(p.fx - (cur.x - prev.x) / (r.dw - sw));
+        if (r.dh > sh) p.fy = clamp01(p.fy - (cur.y - prev.y) / (r.dh - sh));
+        draw();
+      });
+      const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (!pts.size) d.classList.remove('dragging'); };
+      d.addEventListener('pointerup', end);
+      d.addEventListener('pointercancel', end);
+    }
+
+    function updateUI() {
+      const filled = photos.filter(Boolean).length;
+      $('status').textContent = `ใส่รูปแล้ว ${filled}/${photos.length} ช่อง`;
+      $('captureBtn').textContent = counting ? '✋ ยกเลิก' : (filled === photos.length ? '✅ ครบแล้ว' : '📸 ถ่ายรูป');
+      $('captureBtn').classList.toggle('opacity-60', !counting && filled === photos.length);
+    }
+
+    /* ================== เลือกรูปจากเครื่อง ================== */
+    function pickFiles(slotIndex = null) {
+      target = slotIndex;
+      $('fileInput').multiple = slotIndex === null;
+      $('fileInput').click();
+    }
+    $('uploadBtn').onclick = () => {
+      if (counting) return;
+      if (!photos.includes(null)) return toast('ช่องเต็มแล้ว กด 🖼️ ที่รูปเพื่อเปลี่ยน หรือกด ✕ เพื่อลบก่อน');
+      pickFiles(null);
+    };
+
+    $('fileInput').onchange = async e => {
+      const files = [...e.target.files]; e.target.value = '';
+      if (!files.length) return;
+      let idx = target; target = null;
+      let skipped = 0;
+      for (const file of files) {
+        if (idx === null) idx = photos.indexOf(null);
+        if (idx < 0) { skipped++; continue; }
+        const data = await fileToDataURL(file);
+        if (data) photos[idx] = data;
+        idx = null;
+      }
+      renderArea();
+      if (skipped) toast(`ช่องเต็มแล้ว มี ${skipped} รูปที่ไม่ได้ใส่`);
+    };
+
+    async function fileToDataURL(file) {
+      const url = URL.createObjectURL(file);
+      const img = await loadImage(url);
+      URL.revokeObjectURL(url);
+      if (!img) { toast(`เปิดไฟล์ “${file.name}” ไม่ได้`); return null; }
+      const k = Math.min(1, UPLOAD_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return makePhoto(c.toDataURL('image/jpeg', 0.92), c.width, c.height);
+    }
+
+    /* ================== กล้อง ================== */
     async function startCamera() {
-      if (stream) stream.getTracks().forEach(track => track.stop());
-      try { 
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode }, audio: false }); 
-        const v = document.getElementById('camera');
-        v.srcObject = stream;
-        v.className = (currentFacingMode === 'user') ? 'mirror' : '';
-      } catch (e) { alert("เปิดกล้องไม่ได้ครับ"); }
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      $('camMsg').classList.add('hidden'); $('camMsg').classList.remove('flex');
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        video.srcObject = stream;
+        video.classList.toggle('mirror', facing === 'user');
+      } catch (err) {
+        console.warn(err);
+        $('camMsg').classList.remove('hidden'); $('camMsg').classList.add('flex');
+      }
     }
+    $('switchBtn').onclick = () => { if (counting) cancelCountdown(); facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+    $('retryCam').onclick = startCamera;
 
-    function changeFrame(url, size, layout, shape, el) {
-      currentFrameUrl = url; currentSize = size; currentLayout = layout; frameImg.src = url;
-      const area = document.getElementById('captureArea'); const overlay = document.getElementById('frameOverlay');
-      overlay.style.backgroundImage = `url('${url}')`;
-      area.className = ''; area.classList.add(`${shape}-slot`);
-      
-      if (layout === 'strip-2') area.classList.add('strip-2');
-      if (layout === 'grid' || layout === 'wish-note-land') area.classList.add('landscape');
-      else if (layout === 'portrait') area.classList.add('portrait-4x6');
-      if (layout === 'wish-note-land') area.classList.add('wish-note-land');
-
-      document.querySelectorAll('.frame-thumb').forEach(img => img.classList.remove('active'));
-      el.classList.add('active'); photos = []; [1,2,3,4].forEach(i => document.getElementById(`photo${i}`).innerHTML = '');
-    }
-
-    document.getElementById('switchBtn').onclick = () => {
-      currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
-      startCamera();
+    $('captureBtn').onclick = () => {
+      if (counting) return cancelCountdown();
+      if (!photos.includes(null)) return toast('ครบแล้วครับ กด ✕ ที่รูปเพื่อถ่ายใหม่ หรือกด “ล้างรูป”');
+      if (!stream || !video.videoWidth) return toast('กล้องยังไม่พร้อม รอสักครู่ หรือใช้ “เลือกรูปจากเครื่อง”');
+      runCountdown();
     };
 
-    document.getElementById('captureBtn').onclick = () => {
-      let maxPhotos = 3;
-      if (currentLayout === 'grid') maxPhotos = 4;
-      else if (currentLayout === 'strip-2') maxPhotos = 2;
-      else if (currentLayout === 'portrait' || currentLayout === 'wish-note-land') maxPhotos = 1;
+    function runCountdown() {
+      counting = true;
+      let n = parseInt($('cdSelect').value, 10);
+      const cd = $('countdown'); cd.textContent = n; cd.classList.remove('hidden');
+      updateUI();
+      timer = setInterval(() => {
+        n--;
+        if (n > 0) { cd.textContent = n; return; }
+        clearInterval(timer);
+        cd.classList.add('hidden');
+        takeShot();
+        if ($('autoChk').checked && photos.includes(null) && video.videoWidth) {
+          timer = setTimeout(runCountdown, 1500);   // พักให้เปลี่ยนท่า
+        } else { counting = false; timer = null; }
+        updateUI();
+      }, 1000);
+    }
 
-      if (photos.length >= maxPhotos) return alert(`ครบ ${maxPhotos} รูปแล้วครับ`);
-      let count = 3; const el = document.getElementById('countdown'); el.classList.remove('hidden');
-      const timer = setInterval(() => {
-        count--; el.textContent = count;
-        if(count <= 0) { clearInterval(timer); el.textContent = '3'; el.classList.add('hidden'); takeShot(); }
-      }, 800);
-    };
+    function cancelCountdown() {
+      clearInterval(timer); clearTimeout(timer); timer = null;
+      counting = false; $('countdown').classList.add('hidden');
+      updateUI();
+    }
 
     function takeShot() {
-      const v = document.getElementById('camera'); const c = document.getElementById('canvas');
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      const ctx = c.getContext('2d'); 
-      if (currentFacingMode === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(v, 0, 0); const data = c.toDataURL('image/jpeg', 0.95);
-      photos.push(data); document.getElementById(`photo${photos.length}`).innerHTML = `<img src="${data}" style="width:100%; height:100%; object-fit:cover;">`;
+      const i = photos.indexOf(null);
+      if (i < 0 || !video.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth; c.height = video.videoHeight;
+      const ctx = c.getContext('2d');
+      if (facing === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, 0, 0);
+      photos[i] = makePhoto(c.toDataURL('image/jpeg', 0.92), c.width, c.height);
+      const fl = $('flash'); fl.classList.add('on');
+      requestAnimationFrame(() => requestAnimationFrame(() => fl.classList.remove('on')));
+      renderArea();
     }
 
-    function drawRoundedImage(ctx, img, x, y, w, h, r) {
-        ctx.save(); ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
-        else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); }
-        ctx.closePath(); ctx.clip();
-        const imgRatio = img.width / img.height; const targetRatio = w / h;
-        let sx, sy, sWidth, sHeight;
-        if (imgRatio > targetRatio) { sHeight = img.height; sWidth = img.height * targetRatio; sx = (img.width - sWidth) / 2; sy = 0; }
-        else { sWidth = img.width; sHeight = img.width / targetRatio; sx = 0; sy = (img.height - sHeight) / 2; }
-        ctx.drawImage(img, sx, sy, sWidth, sHeight, x, y, w, h); ctx.restore();
-    }
-
-    document.getElementById('downloadBtn').onclick = async () => {
-      let max = (currentLayout === 'grid') ? 4 : (currentLayout === 'strip-2' ? 2 : (currentLayout === 'strip' ? 3 : 1));
-      if(photos.length < max) return alert("ถ่ายไม่ครบครับ");
-      const finalCanvas = document.createElement('canvas'); const fctx = finalCanvas.getContext('2d');
-      const loadImage = (src) => new Promise(res => { const img = new Image(); img.crossOrigin="anonymous"; img.onload=()=>res(img); img.src=src; });
-      const radius = document.getElementById('captureArea').classList.contains('rounded-slot') ? 40 : 0; 
-
-      if (currentSize === '4x6') {
-        finalCanvas.width = (currentLayout === 'portrait') ? 1200 : 1800; finalCanvas.height = (currentLayout === 'portrait') ? 1800 : 1200;
-        fctx.fillStyle = "#ffffff"; fctx.fillRect(0,0,finalCanvas.width,finalCanvas.height);
-        if(frameImg.complete) fctx.drawImage(frameImg, 0, 0, finalCanvas.width, finalCanvas.height);
-        
-        if (currentLayout === 'grid') {
-          const gridPos = [{x:102,y:102},{x:954,y:102},{x:102,y:618},{x:954,y:618}];
-          for(let i=0; i<4; i++) { const img = await loadImage(photos[i]); drawRoundedImage(fctx, img, gridPos[i].x, gridPos[i].y, 744, 480, radius); }
-        } else if (currentLayout === 'wish-note-land') {
-          /* พิกัดเซฟ Note H: เว้นที่ด้านข้าง */
-          const img = await loadImage(photos[0]); drawRoundedImage(fctx, img, 80, 105, 950, 990, radius);
-        } else if (currentLayout === 'portrait') {
-          /* พิกัดเซฟ Note V: เว้นที่ด้านล่าง */
-          const img = await loadImage(photos[0]); drawRoundedImage(fctx, img, 80, 105, 1040, 795, radius);
-        }
-      } else {
-        finalCanvas.width = 600; finalCanvas.height = 1800; fctx.fillStyle = "#ffffff"; fctx.fillRect(0, 0, 600, 1800);
-        if(frameImg.complete) fctx.drawImage(frameImg, 0, 0, 600, 1800);
-        if (currentLayout === 'strip-2') {
-          const py = [645, 1125]; 
-          for(let i=0; i<2; i++) { const img = await loadImage(photos[i]); drawRoundedImage(fctx, img, 41, py[i], 518, 382, radius); }
-        } else {
-          const py = [336, 804, 1272];
-          for(let i=0; i<3; i++) { const img = await loadImage(photos[i]); drawRoundedImage(fctx, img, 41, py[i], 518, 382, radius); }
-        }
+    // กด Spacebar เพื่อถ่าย (ใช้กับรีโมต/คีย์บอร์ดตอนตั้งบูธ)
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && $('resultModal').classList.contains('hidden') && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)) {
+        e.preventDefault(); $('captureBtn').click();
       }
-      const link = document.createElement('a'); link.download = `Photo.png`; link.href = finalCanvas.toDataURL('image/png', 1.0); link.click();
+    });
+
+    /* ================== ล้าง / บันทึก ================== */
+    $('resetBtn').onclick = () => {
+      if (photos.some(Boolean) && !confirm('ล้างรูปทั้งหมดใช่ไหมครับ?')) return;
+      cancelCountdown();
+      photos = photos.map(() => null);
+      renderArea();
     };
-    document.getElementById('resetBtn').onclick = () => { photos = []; [1,2,3,4].forEach(i => document.getElementById(`photo${i}`).innerHTML = ''); };
+
+    function drawPhoto(ctx, p, x, y, w, h, r) {
+      ctx.save(); ctx.beginPath();
+      if (r > 0 && typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+      else if (r > 0) { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); }
+      else ctx.rect(x, y, w, h);
+      ctx.closePath(); ctx.clip();
+      const r2 = place(p, w, h);
+      ctx.drawImage(p.img, x + r2.x, y + r2.y, r2.dw, r2.dh);
+      ctx.restore();
+    }
+
+    $('downloadBtn').onclick = async () => {
+      const filled = photos.filter(Boolean).length;
+      if (!filled) return toast('ยังไม่มีรูปเลยครับ');
+      if (filled < photos.length && !confirm(`ใส่รูปแล้ว ${filled}/${photos.length} ช่อง จะบันทึกเลยไหมครับ?`)) return;
+      const btn = $('downloadBtn'); btn.disabled = true; btn.textContent = '⏳ กำลังสร้าง...';
+      try {
+        const L = layout(), f = frame();
+        const c = document.createElement('canvas'); c.width = L.w; c.height = L.h;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, L.w, L.h);
+        const fi = await getFrame(f.file);
+        if (fi) ctx.drawImage(fi, 0, 0, L.w, L.h);
+        else toast('โหลดไฟล์กรอบไม่สำเร็จ รูปที่ได้จะไม่มีกรอบ');
+        for (let i = 0; i < L.slots.length; i++) {
+          if (!photos[i]) continue;
+          const p = photos[i];
+          if (!p.img.complete) await p.img.decode().catch(() => {});
+          const [x, y, w, h] = L.slots[i];
+          drawPhoto(ctx, p, x, y, w, h, f.rounded ? RADIUS : 0);
+        }
+        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+        if (!blob) throw new Error('toBlob failed');
+        showResult(blob);
+      } catch (err) {
+        console.error(err);
+        toast('บันทึกไม่สำเร็จ ถ้าเปิดไฟล์ตรงจากเครื่อง (file://) ให้เปิดผ่านเว็บเซิร์ฟเวอร์แทน');
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 บันทึกรูป';
+      }
+    };
+
+    function showResult(blob) {
+      const d = new Date(), p = v => String(v).padStart(2, '0');
+      lastBlob = blob;
+      lastName = `KMUTT-Photobooth-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(blob);
+      $('resultImg').src = lastUrl;
+      const file = new File([blob], lastName, { type: 'image/png' });
+      $('shareBtn').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [file] })));
+      $('resultModal').classList.remove('hidden'); $('resultModal').classList.add('flex');
+    }
+
+    $('saveFileBtn').onclick = () => {
+      const a = document.createElement('a'); a.href = lastUrl; a.download = lastName;
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    $('shareBtn').onclick = async () => {
+      try { await navigator.share({ files: [new File([lastBlob], lastName, { type: 'image/png' })], title: 'KMUTT Photobooth' }); }
+      catch (err) { if (err.name !== 'AbortError') toast('แชร์ไม่สำเร็จ ลองกดดาวน์โหลด หรือกดค้างที่รูปแทน'); }
+    };
+    $('closeModalBtn').onclick = () => { $('resultModal').classList.add('hidden'); $('resultModal').classList.remove('flex'); };
+
+    /* ================== เริ่ม ================== */
+    selectFrame(frameIdx);
     startCamera();
   </script>
 </body>
