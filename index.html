@@ -27,7 +27,16 @@
     .slot .tb, .slot .del { width: 26px; height: 26px; border-radius: 9999px; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 26px; text-align: center; touch-action: manipulation; }
     .slot .del { position: absolute; top: 4px; right: 4px; }
 
-    #camera { border-radius: 1rem; width: 100%; background: #000; height: 300px; object-fit: cover; }
+    /* กรอบกล้อง: สัดส่วนคงที่ (แนวตั้งบนมือถือ, 4:3 บนคอม) และรูปที่ถ่ายถูกครอปตามกรอบนี้เป๊ะ */
+    #camBox { position: relative; overflow: hidden; background: #000; border-radius: 1rem; aspect-ratio: 4 / 3; width: 100%; margin: 0 auto 1rem; }
+    #camera { width: 100%; height: 100%; object-fit: cover; display: block; }
+    @media (max-width: 1023px) and (orientation: portrait) {
+      #camBox { aspect-ratio: 3 / 4; width: min(100%, calc(58vh * 0.75)); width: min(100%, calc(58dvh * 0.75)); }
+    }
+    @media (max-width: 1023px) and (orientation: landscape) {
+      #camBox { aspect-ratio: 4 / 3; width: min(100%, calc(62vh * 1.333)); width: min(100%, calc(62dvh * 1.333)); }
+    }
+    @media (max-width: 1023px) { #frameList { flex-wrap: nowrap; } .frame-thumb { max-height: 96px; } }
     .mirror { transform: scaleX(-1); }
 
     .frame-thumb { border: 3px solid transparent; border-radius: 8px; background: #fff; object-fit: contain; transition: transform .2s, border-color .2s; }
@@ -37,25 +46,25 @@
     #flash.on { opacity: 1; transition: none; }
   </style>
 </head>
-<body class="min-h-full p-4 flex flex-col items-center">
+<body class="min-h-full p-3 lg:p-4 flex flex-col items-center">
   <div id="flash"></div>
 
-  <header class="text-center mb-6 text-white">
-    <h1 class="text-3xl font-bold italic drop-shadow-lg uppercase">KMUTT Photobooth PRO</h1>
+  <header class="text-center mb-3 lg:mb-6 text-white">
+    <h1 class="text-xl lg:text-3xl font-bold italic drop-shadow-lg uppercase">KMUTT Photobooth PRO</h1>
   </header>
 
-  <div class="max-w-6xl w-full grid lg:grid-cols-3 gap-6 items-start">
+  <div class="max-w-6xl w-full min-w-0 grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6 items-start">
 
     <!-- 1) เลือกกรอบ -->
-    <div class="glass-card rounded-3xl p-6 text-center">
-      <h2 class="text-white font-bold mb-4 uppercase">🎨 เลือกรูปแบบและขนาด</h2>
+    <div class="glass-card rounded-3xl p-3 lg:p-6 text-center">
+      <h2 class="text-white font-bold mb-2 lg:mb-4 uppercase text-sm lg:text-base">🎨 เลือกรูปแบบและขนาด</h2>
       <div id="frameList" class="flex flex-row items-end gap-4 overflow-x-auto p-2 lg:flex-wrap lg:justify-center lg:overflow-visible"></div>
-      <p class="text-white/70 text-xs mt-3">เปลี่ยนกรอบได้ตลอด รูปที่มีอยู่จะย้ายไปกรอบใหม่ให้</p>
+      <p class="text-white/70 text-xs mt-2 lg:mt-3 hidden lg:block">เปลี่ยนกรอบได้ตลอด รูปที่มีอยู่จะย้ายไปกรอบใหม่ให้</p>
     </div>
 
     <!-- 2) กล้อง -->
-    <div class="glass-card rounded-3xl p-6 text-center">
-      <div class="relative overflow-hidden bg-black rounded-2xl mb-4">
+    <div class="glass-card rounded-3xl p-3 lg:p-6 text-center">
+      <div id="camBox">
         <video id="camera" autoplay playsinline muted class="mirror"></video>
         <div id="countdown" class="absolute inset-0 flex items-center justify-center text-white text-9xl font-bold drop-shadow-lg hidden">3</div>
         <div id="camMsg" class="absolute inset-0 hidden flex-col items-center justify-center text-white/90 text-sm p-6 gap-2">
@@ -91,7 +100,7 @@
     </div>
 
     <!-- 3) พรีวิว -->
-    <div class="glass-card rounded-3xl p-6 flex flex-col items-center">
+    <div class="glass-card rounded-3xl p-3 lg:p-6 flex flex-col items-center">
       <div id="areaWrap" class="w-full flex justify-center">
         <div id="captureArea"><div id="frameOverlay"></div></div>
       </div>
@@ -293,7 +302,7 @@
     function renderArea() {
       const L = layout(), f = frame();
       const avail = Math.min(PREVIEW_MAX_W, $('areaWrap').clientWidth || PREVIEW_MAX_W);
-      const s = Math.min(avail / L.w, PREVIEW_MAX_H / L.h);
+      const s = Math.min(avail / L.w, Math.min(PREVIEW_MAX_H, window.innerHeight * 0.75) / L.h);
       scale = s;
       area.style.width = (L.w * s) + 'px';
       area.style.height = (L.h * s) + 'px';
@@ -466,7 +475,11 @@
       stream = null;
       $('camMsg').classList.add('hidden'); $('camMsg').classList.remove('flex');
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        } catch (e1) {   // บางเครื่อง Android ไม่รองรับความละเอียดที่ขอ → ลองแบบไม่กำหนด
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+        }
         video.srcObject = stream;
         video.classList.toggle('mirror', facing === 'user');
       } catch (err) {
@@ -512,15 +525,26 @@
     function takeShot() {
       const i = photos.indexOf(null);
       if (i < 0 || !video.videoWidth) return;
+      // ครอปให้ตรงกับที่เห็นในกรอบกล้อง (สิ่งที่เห็น = สิ่งที่ได้)
+      const vw = video.videoWidth, vh = video.videoHeight, box = $('camBox');
+      const ar = box.clientWidth / box.clientHeight || vw / vh;
+      let sw = vw, sh = vh;
+      if (vw / vh > ar) sw = vh * ar; else sh = vw / ar;
+      const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
       const c = document.createElement('canvas');
-      c.width = video.videoWidth; c.height = video.videoHeight;
+      c.width = Math.round(sw); c.height = Math.round(sh);
       const ctx = c.getContext('2d');
       if (facing === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(video, 0, 0);
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
       photos[i] = makePhoto(c.toDataURL('image/jpeg', 0.92), c.width, c.height);
       const fl = $('flash'); fl.classList.add('on');
       requestAnimationFrame(() => requestAnimationFrame(() => fl.classList.remove('on')));
       renderArea();
+      // บนมือถือ ถ่ายครบแล้วเลื่อนไปดูกรอบให้เอง
+      if (!photos.includes(null) && window.innerWidth < 1024) {
+        toast('ถ่ายครบแล้ว 🎉 เลื่อนดูกรอบด้านล่าง');
+        setTimeout(() => $('areaWrap').scrollIntoView({ behavior: 'smooth', block: 'center' }), 700);
+      }
     }
 
     // กด Spacebar เพื่อถ่าย (ใช้กับรีโมต/คีย์บอร์ดตอนตั้งบูธ)
