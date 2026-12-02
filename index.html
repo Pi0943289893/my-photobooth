@@ -116,12 +116,36 @@
     </div>
   </div>
 
+  <input id="frameFile" type="file" accept="image/*" class="hidden">
+  <div id="frameModal" class="fixed inset-0 z-[300] bg-black/80 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-sm w-full flex flex-col gap-3 text-gray-800 max-h-[95vh] overflow-y-auto">
+      <h3 class="font-bold text-lg">➕ เพิ่มกรอบของคุณ</h3>
+      <img id="fmPreview" class="max-h-[30vh] mx-auto rounded bg-gray-200 object-contain" alt="">
+      <label class="text-sm font-bold">ชื่อกรอบ<input id="fmName" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal" maxlength="30"></label>
+      <div class="text-sm font-bold">ขนาด / แนวของกรอบ
+        <select id="fmType" class="mt-1 w-full border rounded-lg px-3 py-2 font-normal">
+          <option value="strip3">2x6" แนวตั้ง (แถบรูป)</option>
+          <option value="grid4">4x6" แนวนอน</option>
+          <option value="portrait">4x6" แนวตั้ง</option>
+        </select>
+      </div>
+      <label class="flex items-center gap-2 text-sm"><input id="fmRound" type="checkbox" class="w-4 h-4"> ช่องรูปมุมมน</label>
+      <label class="flex items-center gap-2 text-sm"><input id="fmDetect" type="checkbox" class="w-4 h-4" checked> ใช้ช่องโปร่งใสในไฟล์เป็นตำแหน่งรูป (ถ้ามี)</label>
+      <p id="fmInfo" class="text-xs text-gray-500"></p>
+      <p class="text-xs text-gray-500">แนะนำให้ใช้สัดส่วนเดียวกับไฟล์จริง เช่น 2x6" = 600×1800 พิกเซล ไฟล์ PNG ที่เจาะช่องโปร่งใสไว้จะวางรูปได้ตรงช่องที่สุด</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="fmCancel" class="py-3 bg-gray-200 rounded-xl font-bold">ยกเลิก</button>
+        <button id="fmOk" class="py-3 bg-green-600 text-white rounded-xl font-bold">เพิ่มกรอบ</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[400] bg-black/85 text-white text-sm px-4 py-3 rounded-xl opacity-0 pointer-events-none transition-opacity max-w-[90vw] text-center"></div>
 
   <script>
     /* ================== ตั้งค่า ================== */
     // เพิ่ม/ลบกรอบได้ที่นี่ (ไฟล์ PNG ต้องอยู่โฟลเดอร์เดียวกับไฟล์นี้)
-    const FRAMES = [
+    let FRAMES = [
       { file: 'frame_v_2_round.png',   label: '2x6" (2รูป-มน)', layout: 'strip2', rounded: true  },
       { file: 'frame_v_2.png',         label: '2x6" (2รูป)',    layout: 'strip2', rounded: false },
       { file: 'myframe.png',           label: '2x6" Classic',   layout: 'strip3', rounded: false },
@@ -139,6 +163,7 @@
       strip3: { w: 600,  h: 1800, area: [41,336,518,1318], mode: 'stack', gap: 86,  maxH: 382, def: 3, max: 4 },
       strip2: { w: 600,  h: 1800, area: [41,645,518,862],  mode: 'stack', gap: 98,  maxH: 382, def: 2, max: 3 },
       grid4:  { w: 1800, h: 1200, area: [102,102,1596,996], mode: 'grid',  gap: 108, vgap: 36, maxH: 480, def: 4, max: 4 },
+      portrait: { w: 1200, h: 1800, area: [80,105,1040,1590], mode: 'stack', gap: 60, maxH: 795, def: 2, max: 4 },
       noteH:  { w: 1800, h: 1200, area: [80,105,950,990],  mode: 'stack', gap: 40,  maxH: 990, def: 1, max: 2 },
       noteV:  { w: 1200, h: 1800, area: [80,105,1040,795], mode: 'stack', gap: 40,  maxH: 795, def: 1, max: 2 },
     };
@@ -188,34 +213,52 @@
       return { x: (w - dw) * p.fx, y: (h - dh) * p.fy, dw, dh };
     }
     const clamp01 = v => Math.min(1, Math.max(0, v));
-    const layout = () => { const B = LAYOUTS[frame().layout]; return { w: B.w, h: B.h, slots: computeSlots(B, count) }; };
+    const fsrc = f => f.src || f.file;
+    const maxOf = f => f.fixed ? f.fixed.length : LAYOUTS[f.layout].max;
+    const defOf = f => f.fixed ? f.fixed.length : LAYOUTS[f.layout].def;
+    const layout = () => { const f = frame(), B = LAYOUTS[f.layout]; return { w: B.w, h: B.h, slots: f.fixed ? f.fixed.slice(0, count) : computeSlots(B, count) }; };
 
     let toastT;
     function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('opacity-0'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('opacity-0'), 3000); }
 
     /* ================== กรอบ ================== */
-    FRAMES.forEach((f, i) => {
-      const L = LAYOUTS[f.layout];
-      const size = L.w > L.h ? 'w-[90px] h-[60px]' : (L.h / L.w > 2 ? 'w-[47px] h-[140px]' : 'w-[60px] h-[90px]');
-      const b = document.createElement('button');
-      b.className = 'flex flex-col items-center gap-2 shrink-0';
-      b.innerHTML = `<img src="${f.file}" alt="" class="frame-thumb ${size}"><span class="text-white text-[10px] font-bold whitespace-nowrap">${f.label}</span>`;
-      b.onclick = () => selectFrame(i);
-      $('frameList').appendChild(b);
-    });
+    function buildFrameList() {
+      const list = $('frameList'); list.innerHTML = '';
+      FRAMES.forEach((f, i) => {
+        const L = LAYOUTS[f.layout];
+        const size = L.w > L.h ? 'w-[90px] h-[60px]' : (L.h / L.w > 2 ? 'w-[47px] h-[140px]' : 'w-[60px] h-[90px]');
+        const b = document.createElement('div');
+        b.className = 'relative flex flex-col items-center gap-2 shrink-0 cursor-pointer';
+        b.innerHTML = `<img src="${fsrc(f)}" alt="" class="frame-thumb ${size} ${i === frameIdx ? 'active' : ''}"><span class="text-white text-[10px] font-bold whitespace-nowrap">${f.label}</span>`;
+        b.onclick = () => selectFrame(i);
+        if (f.custom) {
+          const x = document.createElement('button');
+          x.textContent = '✕'; x.setAttribute('aria-label', 'ลบกรอบนี้');
+          x.className = 'absolute -top-2 -right-2 w-6 h-6 rounded-full bg-black/70 text-white text-xs';
+          x.onclick = e => { e.stopPropagation(); removeFrame(i); };
+          b.appendChild(x);
+        }
+        list.appendChild(b);
+      });
+      const add = document.createElement('button');
+      add.className = 'shrink-0 w-[60px] h-[90px] rounded-lg border-2 border-dashed border-white/70 text-white text-xs font-bold flex flex-col items-center justify-center gap-1';
+      add.innerHTML = '<span class="text-2xl">➕</span>เพิ่มกรอบ';
+      add.onclick = () => $('frameFile').click();
+      list.appendChild(add);
+    }
 
     function selectFrame(i) {
       if (counting) cancelCountdown();
       frameIdx = i;
       document.querySelectorAll('.frame-thumb').forEach((t, k) => t.classList.toggle('active', k === i));
-      getFrame(frame().file);
-      setCount(LAYOUTS[frame().layout].def);
+      getFrame(fsrc(frame()));
+      setCount(defOf(frame()));
     }
 
     /* ================== จำนวนรูป ================== */
     function setCount(n) {
       if (counting) cancelCountdown();
-      const B = LAYOUTS[frame().layout];
+      const B = { max: maxOf(frame()) };
       count = Math.min(B.max, Math.max(1, n));
       const kept = photos.filter(Boolean);
       photos = Array.from({ length: count }, (_, k) => kept[k] || null);
@@ -238,7 +281,7 @@
       const s = Math.min(avail / L.w, PREVIEW_MAX_H / L.h);
       area.style.width = (L.w * s) + 'px';
       area.style.height = (L.h * s) + 'px';
-      overlay.style.backgroundImage = `url('${f.file}')`;
+      overlay.style.backgroundImage = `url('${fsrc(f)}')`;
       area.querySelectorAll('.slot').forEach(e => e.remove());
 
       L.slots.forEach(([x, y, w, h], i) => {
@@ -459,7 +502,7 @@
         const c = document.createElement('canvas'); c.width = L.w; c.height = L.h;
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, L.w, L.h);
-        const fi = await getFrame(f.file);
+        const fi = await getFrame(fsrc(f));
         if (fi) ctx.drawImage(fi, 0, 0, L.w, L.h);
         else toast('โหลดไฟล์กรอบไม่สำเร็จ รูปที่ได้จะไม่มีกรอบ');
         for (let i = 0; i < L.slots.length; i++) {
@@ -502,7 +545,98 @@
     };
     $('closeModalBtn').onclick = () => { $('resultModal').classList.add('hidden'); $('resultModal').classList.remove('flex'); };
 
+    /* ================== เพิ่มกรอบเอง ================== */
+    const STORE_KEY = 'kmutt_custom_frames_v1';
+    function saveCustomFrames() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(FRAMES.filter(f => f.custom))); return true; }
+      catch (e) { return false; }
+    }
+    function loadCustomFrames() {
+      try { const arr = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); if (Array.isArray(arr)) arr.forEach(f => LAYOUTS[f.layout] && FRAMES.push(f)); } catch (e) {}
+    }
+    function removeFrame(i) {
+      if (!confirm(`ลบกรอบ “${FRAMES[i].label}” ใช่ไหมครับ?`)) return;
+      FRAMES.splice(i, 1); saveCustomFrames();
+      if (frameIdx === i) frameIdx = 2; else if (frameIdx > i) frameIdx--;
+      buildFrameList(); selectFrame(frameIdx);
+    }
+
+    // หาช่องโปร่งใสในไฟล์กรอบ → คืนค่า [[x,y,w,h],...] ตามพิกัดของไฟล์จริง หรือ null ถ้าไม่เจอ
+    function detectHoles(img, L) {
+      const sc = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h);
+      let d; try { d = ctx.getImageData(0, 0, w, h).data; } catch (e) { return null; }
+      const seen = new Uint8Array(w * h), comps = [], stack = [];
+      const tr = k => d[k * 4 + 3] < 32;
+      for (let st = 0; st < w * h; st++) {
+        if (seen[st] || !tr(st)) continue;
+        let minx = w, miny = h, maxx = 0, maxy = 0, area = 0, edge = false;
+        stack.push(st); seen[st] = 1;
+        while (stack.length) {
+          const k = stack.pop(), x = k % w, y = (k / w) | 0; area++;
+          if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+          if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+          if (x > 0 && !seen[k - 1] && tr(k - 1)) { seen[k - 1] = 1; stack.push(k - 1); }
+          if (x < w - 1 && !seen[k + 1] && tr(k + 1)) { seen[k + 1] = 1; stack.push(k + 1); }
+          if (y > 0 && !seen[k - w] && tr(k - w)) { seen[k - w] = 1; stack.push(k - w); }
+          if (y < h - 1 && !seen[k + w] && tr(k + w)) { seen[k + w] = 1; stack.push(k + w); }
+        }
+        const bw = maxx - minx + 1, bh = maxy - miny + 1;
+        if (!edge && area > 0.02 * w * h && area < 0.7 * w * h && area / (bw * bh) > 0.6) comps.push({ x: minx, y: miny, w: bw, h: bh });
+      }
+      if (!comps.length || comps.length > 4) return null;
+      comps.sort((a, b) => (Math.round(a.y / (h * 0.1)) - Math.round(b.y / (h * 0.1))) || (a.x - b.x));
+      return comps.map(r => [Math.round(r.x / w * L.w), Math.round(r.y / h * L.h), Math.round(r.w / w * L.w), Math.round(r.h / h * L.h)]);
+    }
+
+    let pendingImg = null, pendingName = '';
+    function refreshFrameInfo() {
+      if (!pendingImg) return;
+      const L = LAYOUTS[$('fmType').value];
+      const holes = $('fmDetect').checked ? detectHoles(pendingImg, L) : null;
+      $('fmInfo').textContent = holes ? `✅ ตรวจเจอช่องโปร่งใส ${holes.length} ช่อง จะวางรูปตามช่องนั้น` : 'ไม่พบช่องโปร่งใส จะจัดช่องรูปให้อัตโนมัติ และเลือกจำนวนรูปได้เอง';
+      return holes;
+    }
+    $('frameFile').onchange = async e => {
+      const file = e.target.files[0]; e.target.value = '';
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = await loadImage(url);
+      if (!img) { URL.revokeObjectURL(url); return toast('เปิดไฟล์รูปนี้ไม่ได้'); }
+      pendingImg = img; pendingName = file.name.replace(/\.[^.]+$/, '').slice(0, 30);
+      $('fmPreview').src = url; $('fmName').value = pendingName;
+      const r = img.naturalWidth / img.naturalHeight;   // เดาแนวจากสัดส่วนไฟล์
+      $('fmType').value = r > 1.2 ? 'grid4' : (r < 0.45 ? 'strip3' : 'portrait');
+      refreshFrameInfo();
+      $('frameModal').classList.remove('hidden'); $('frameModal').classList.add('flex');
+    };
+    $('fmType').onchange = $('fmDetect').onchange = refreshFrameInfo;
+    const closeFrameModal = () => { $('frameModal').classList.add('hidden'); $('frameModal').classList.remove('flex'); pendingImg = null; };
+    $('fmCancel').onclick = closeFrameModal;
+    $('fmOk').onclick = () => {
+      if (!pendingImg) return;
+      const type = $('fmType').value, L = LAYOUTS[type];
+      const holes = refreshFrameInfo();
+      // ย่อไฟล์กรอบให้ไม่เกินขนาดไฟล์จริง เพื่อประหยัดที่เก็บ
+      const k = Math.min(1, L.w / pendingImg.naturalWidth, L.h / pendingImg.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.round(pendingImg.naturalWidth * k); c.height = Math.round(pendingImg.naturalHeight * k);
+      c.getContext('2d').drawImage(pendingImg, 0, 0, c.width, c.height);
+      const entry = { custom: true, src: c.toDataURL('image/png'), label: $('fmName').value.trim() || 'กรอบของฉัน', layout: type, rounded: $('fmRound').checked };
+      if (holes) entry.fixed = holes;
+      FRAMES.push(entry);
+      const saved = saveCustomFrames();
+      closeFrameModal();
+      frameIdx = FRAMES.length - 1;
+      buildFrameList(); selectFrame(frameIdx);
+      toast(saved ? 'เพิ่มกรอบแล้ว (จำไว้ในเบราว์เซอร์นี้)' : 'เพิ่มกรอบแล้ว แต่ไฟล์ใหญ่เกินจะจำไว้ได้ ปิดหน้าเว็บแล้วต้องเพิ่มใหม่');
+    };
+
     /* ================== เริ่ม ================== */
+    loadCustomFrames();
+    buildFrameList();
     selectFrame(frameIdx);
     startCamera();
   </script>
